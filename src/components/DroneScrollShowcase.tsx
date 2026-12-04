@@ -8,7 +8,7 @@ import StrokeText from './StrokeText'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
-const TOTAL_FRAMES = 67
+const TOTAL_FRAMES = 117
 
 const CHAPTERS = [
   {
@@ -174,7 +174,6 @@ export function DroneScrollShowcase({
       if (!container || !canvas) return
 
       const playhead = { frame: 0 }
-      const snapPoints = CHAPTERS.map((_, i) => i / (CHAPTERS.length - 1))
 
       const renderFrame = (frameIndex: number) => {
         const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(frameIndex)))
@@ -197,12 +196,6 @@ export function DroneScrollShowcase({
           start: 'top top',
           end: 'bottom bottom',
           scrub: 0.5,
-          snap: {
-            snapTo: snapPoints,
-            duration: { min: 0.3, max: 0.65 },
-            delay: 0.08,
-            ease: 'power2.inOut',
-          },
           onUpdate: (self) => {
             renderFrame(playhead.frame)
             const nextChapter = Math.min(
@@ -225,7 +218,7 @@ export function DroneScrollShowcase({
       ref={containerRef}
       id="overview"
       aria-label="Navam aerial drone scroll sequence"
-      className="relative h-[400vh] bg-zinc-950"
+      className="relative h-[600vh] bg-zinc-950"
     >
       {/* Anchor markers for navigation & visual reference */}
       <div id="elevation" className="pointer-events-none absolute top-[100vh] h-px w-full" />
