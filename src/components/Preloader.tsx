@@ -37,7 +37,7 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
                     ease: [0.76, 0, 0.24, 1],
                   },
                 }}
-                className="h-full flex-1 bg-zinc-950"
+                className="h-full flex-1 bg-zinc-950 will-change-transform"
               />
             ))}
           </div>
@@ -56,7 +56,7 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
                     ease: [0.76, 0, 0.24, 1],
                   },
                 }}
-                className="h-full flex-1 bg-zinc-950"
+                className="h-full flex-1 bg-zinc-950 will-change-transform"
               />
             ))}
           </div>

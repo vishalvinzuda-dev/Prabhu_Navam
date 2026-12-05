@@ -210,75 +210,101 @@ export function DroneScrollShowcase({
 }: DroneScrollShowcaseProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
+  const viewportRef = useRef({ width: 0, height: 0 })
   const imagesRef = useRef<HTMLImageElement[]>([])
   const currentFrameRef = useRef(0)
+  const isFinalFrameRef = useRef(false)
+  const showIntroRef = useRef(true)
 
   const [showIntro, setShowIntro] = useState(true)
-  const [loadedCount, setLoadedCount] = useState(0)
+  const [hasFirstFrame, setHasFirstFrame] = useState(false)
   const [isFinalFrame, setIsFinalFrame] = useState(false)
   const [hoveredFloorId, setHoveredFloorId] = useState<string | null>(null)
 
-  // Preload all 21 drone frames
+  // Priority-load key frames first to unlock UI fast, then stream remaining frames in background
   useEffect(() => {
     let isMounted = true
-    let settled = 0
     const loadedImages: HTMLImageElement[] = new Array(TOTAL_FRAMES)
+    imagesRef.current = loadedImages
 
-    const handleSettled = () => {
-      if (!isMounted) return
-      settled += 1
-      setLoadedCount(settled)
-      const pct = (settled / TOTAL_FRAMES) * 100
-      onLoadProgress?.(pct)
-      if (settled >= TOTAL_FRAMES) {
-        onLoadComplete?.()
+    const priorityIndices: number[] = []
+    const backgroundIndices: number[] = []
+    for (let i = 0; i < TOTAL_FRAMES; i++) {
+      if (i === 0 || i === TOTAL_FRAMES - 1 || i % 4 === 0) {
+        priorityIndices.push(i)
+      } else {
+        backgroundIndices.push(i)
       }
     }
 
-    for (let i = 0; i < TOTAL_FRAMES; i++) {
+    let prioritySettled = 0
+    let lastReportedPct = -1
+
+    const loadSingleFrame = (index: number, isPriority: boolean) => {
       const img = new Image()
-      img.src = getFramePath(i)
-      img.onload = () => {
+      img.decoding = 'async'
+      if (index === 0 || index === TOTAL_FRAMES - 1) {
+        img.fetchPriority = 'high'
+      }
+      img.src = getFramePath(index)
+
+      const finish = () => {
         if (!isMounted) return
-        if (i === 0 && canvasRef.current) {
-          const ctx = canvasRef.current.getContext('2d')
-          if (ctx) {
-            drawCoverImage(
-              ctx,
-              img,
-              canvasRef.current.clientWidth,
-              canvasRef.current.clientHeight,
-            )
+        if (index === 0) {
+          setHasFirstFrame(true)
+          const ctx = ctxRef.current
+          const { width, height } = viewportRef.current
+          if (ctx && width > 0 && height > 0) {
+            drawCoverImage(ctx, img, width, height)
           }
         }
-        handleSettled()
+        if (isPriority) {
+          prioritySettled += 1
+          const pct = Math.round((prioritySettled / priorityIndices.length) * 100)
+          if (pct !== lastReportedPct) {
+            lastReportedPct = pct
+            onLoadProgress?.(pct)
+          }
+          if (prioritySettled >= priorityIndices.length) {
+            onLoadComplete?.()
+            // Stream remaining in-between frames in background
+            backgroundIndices.forEach((bgIdx) => loadSingleFrame(bgIdx, false))
+          }
+        }
       }
-      img.onerror = handleSettled
-      loadedImages[i] = img
+
+      img.onload = finish
+      img.onerror = finish
+      loadedImages[index] = img
     }
 
-    imagesRef.current = loadedImages
+    priorityIndices.forEach((idx) => loadSingleFrame(idx, true))
 
     return () => {
       isMounted = false
     }
   }, [])
 
-  // Keep canvas crisp on resize
+  // Keep canvas crisp on resize without reading layout during scroll
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+
+    const ctx = canvas.getContext('2d', { alpha: false })
+    ctxRef.current = ctx
 
     const syncCanvasSize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const width = window.innerWidth
       const height = window.innerHeight
+      viewportRef.current = { width, height }
+
       canvas.width = Math.floor(width * dpr)
       canvas.height = Math.floor(height * dpr)
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
 
-      const ctx = canvas.getContext('2d')
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
@@ -293,25 +319,39 @@ export function DroneScrollShowcase({
     return () => window.removeEventListener('resize', syncCanvasSize)
   }, [])
 
-  // GSAP ScrollTrigger scrub + scroll snap across 4 chapters
+  // GSAP ScrollTrigger scrub (continuous)
   useGSAP(
     () => {
       const container = containerRef.current
-      const canvas = canvasRef.current
-      if (!container || !canvas) return
+      if (!container) return
 
       const playhead = { frame: 0 }
+
+      const findReadyFrame = (targetIndex: number): HTMLImageElement | null => {
+        const imgs = imagesRef.current
+        const direct = imgs[targetIndex]
+        if (direct?.complete && direct.naturalWidth > 0) return direct
+        // Nearest loaded fallback while background frames stream in
+        for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
+          const prev = imgs[targetIndex - offset]
+          if (prev?.complete && prev.naturalWidth > 0) return prev
+          const next = imgs[targetIndex + offset]
+          if (next?.complete && next.naturalWidth > 0) return next
+        }
+        return null
+      }
 
       const renderFrame = (frameIndex: number) => {
         const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(frameIndex)))
         if (clamped === currentFrameRef.current && imagesRef.current[clamped]?.complete) {
           return
         }
-        currentFrameRef.current = clamped
-        const ctx = canvas.getContext('2d')
-        const img = imagesRef.current[clamped]
-        if (ctx && img) {
-          drawCoverImage(ctx, img, canvas.clientWidth, canvas.clientHeight)
+        const img = findReadyFrame(clamped)
+        const ctx = ctxRef.current
+        const { width, height } = viewportRef.current
+        if (ctx && img && width > 0 && height > 0) {
+          currentFrameRef.current = clamped
+          drawCoverImage(ctx, img, width, height)
         }
       }
 
@@ -326,10 +366,17 @@ export function DroneScrollShowcase({
           onUpdate: (self) => {
             renderFrame(playhead.frame)
             const atFinal = self.progress >= 0.96
-            setIsFinalFrame(atFinal)
-            setShowIntro(self.progress < 0.15)
-            if (!atFinal) {
-              setHoveredFloorId(null)
+            if (atFinal !== isFinalFrameRef.current) {
+              isFinalFrameRef.current = atFinal
+              setIsFinalFrame(atFinal)
+              if (!atFinal) {
+                setHoveredFloorId(null)
+              }
+            }
+            const shouldShowIntro = self.progress < 0.15
+            if (shouldShowIntro !== showIntroRef.current) {
+              showIntroRef.current = shouldShowIntro
+              setShowIntro(shouldShowIntro)
             }
           },
         },
@@ -338,7 +385,6 @@ export function DroneScrollShowcase({
     { scope: containerRef },
   )
 
-  const hasFirstFrame = loadedCount > 0
   const activeFloor = FLOORS.find((f) => f.id === hoveredFloorId) ?? null
 
   return (

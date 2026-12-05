@@ -18,7 +18,7 @@ export function App() {
   const isLoading = !(framesReady && minDelayDone)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setMinDelayDone(true), 1200)
+    const timer = window.setTimeout(() => setMinDelayDone(true), 550)
     return () => window.clearTimeout(timer)
   }, [])
 
