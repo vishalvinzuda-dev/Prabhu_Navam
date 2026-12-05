@@ -228,14 +228,15 @@ export function DroneScrollShowcase({
     const loadedImages: HTMLImageElement[] = new Array(TOTAL_FRAMES)
     imagesRef.current = loadedImages
 
-    const priorityIndices: number[] = []
+    const prioritySet = new Set([0, 1, TOTAL_FRAMES - 1])
+    const priorityIndices = Array.from(prioritySet)
     const backgroundIndices: number[] = []
+    // Queue every 4th keyframe first, then remaining in-between frames
     for (let i = 0; i < TOTAL_FRAMES; i++) {
-      if (i === 0 || i === TOTAL_FRAMES - 1 || i % 4 === 0) {
-        priorityIndices.push(i)
-      } else {
-        backgroundIndices.push(i)
-      }
+      if (!prioritySet.has(i) && i % 4 === 0) backgroundIndices.push(i)
+    }
+    for (let i = 0; i < TOTAL_FRAMES; i++) {
+      if (!prioritySet.has(i) && i % 4 !== 0) backgroundIndices.push(i)
     }
 
     let prioritySettled = 0

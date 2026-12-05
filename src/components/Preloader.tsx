@@ -19,7 +19,7 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
           initial={{ opacity: 1 }}
           exit={{
             opacity: 1,
-            transition: { duration: 0.9 },
+            transition: { duration: 0.65 },
           }}
           className="pointer-events-auto fixed inset-0 z-[100] overflow-hidden"
         >
@@ -32,8 +32,8 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
                 exit={{
                   y: '-100%',
                   transition: {
-                    duration: 0.65,
-                    delay: 0.15 + index * 0.06,
+                    duration: 0.45,
+                    delay: 0.04 + index * 0.04,
                     ease: [0.76, 0, 0.24, 1],
                   },
                 }}
@@ -51,8 +51,8 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
                 exit={{
                   y: '100%',
                   transition: {
-                    duration: 0.65,
-                    delay: 0.15 + (STAIR_COUNT - 1 - index) * 0.06,
+                    duration: 0.45,
+                    delay: 0.04 + (STAIR_COUNT - 1 - index) * 0.04,
                     ease: [0.76, 0, 0.24, 1],
                   },
                 }}
@@ -63,14 +63,14 @@ export function Preloader({ isLoading, progress }: PreloaderProps) {
 
           {/* Centered brand text & progress */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{
               opacity: 0,
-              y: -12,
-              transition: { duration: 0.25, ease: 'easeIn' },
+              y: -10,
+              transition: { duration: 0.18, ease: 'easeIn' },
             }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 flex h-full w-full flex-col items-center justify-center px-6 text-center text-white"
           >
             <p className="text-3xl font-semibold tracking-[0.18em] text-white uppercase sm:text-5xl">

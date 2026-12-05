@@ -18,8 +18,12 @@ export function App() {
   const isLoading = !(framesReady && minDelayDone)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setMinDelayDone(true), 550)
-    return () => window.clearTimeout(timer)
+    const minTimer = window.setTimeout(() => setMinDelayDone(true), 350)
+    const safetyTimer = window.setTimeout(() => setFramesReady(true), 1500)
+    return () => {
+      window.clearTimeout(minTimer)
+      window.clearTimeout(safetyTimer)
+    }
   }, [])
 
   useEffect(() => {
