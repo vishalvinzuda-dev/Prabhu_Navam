@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "postbuild": "node -e \"const fs=require('fs'),p=require('path');for(const f of fs.readdirSync('dist'))if(f.endsWith('.zip'))fs.unlinkSync(p.join('dist',f))\"",
     "preview": "vite preview"
   },
   "devDependencies": {

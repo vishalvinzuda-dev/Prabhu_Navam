@@ -3,12 +3,22 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDown, Layers } from 'lucide-react'
+import { ArrowDown, ArrowLeft, Layers } from 'lucide-react'
 import { StrokeLogo } from './StrokeLogo'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
 const TOTAL_FRAMES = 67
+const EXTRACT_VIDEO_SRC = '/Drone_shot_extracting_floor_plan_15bcc8a7_1080p.mp4'
+
+const EXTRACTABLE_FLOOR_IDS = new Set([
+  'left-level-3',
+  'left-level-4',
+  'left-level-5',
+  'left-level-6',
+  'left-level-7',
+  'left-level-8',
+])
 
 interface FloorZone {
   id: string
@@ -201,19 +211,21 @@ interface DroneScrollShowcaseProps {
   isReady?: boolean
   onLoadProgress?: (progress: number) => void
   onLoadComplete?: () => void
+  onExtractingChange?: (active: boolean) => void
 }
 
 export function DroneScrollShowcase({
   isReady = true,
   onLoadProgress,
   onLoadComplete,
+  onExtractingChange,
 }: DroneScrollShowcaseProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const viewportRef = useRef({ width: 0, height: 0 })
   const imagesRef = useRef<HTMLImageElement[]>([])
-  const currentFrameRef = useRef(0)
+  const currentFrameRef = useRef(-1)
   const isFinalFrameRef = useRef(false)
   const showIntroRef = useRef(true)
 
@@ -221,6 +233,11 @@ export function DroneScrollShowcase({
   const [hasFirstFrame, setHasFirstFrame] = useState(false)
   const [isFinalFrame, setIsFinalFrame] = useState(false)
   const [hoveredFloorId, setHoveredFloorId] = useState<string | null>(null)
+  const [extractingFloor, setExtractingFloor] = useState<FloorZone | null>(null)
+
+  useEffect(() => {
+    onExtractingChange?.(extractingFloor !== null)
+  }, [extractingFloor, onExtractingChange])
 
   // Priority-load key frames first to unlock UI fast, then stream remaining frames in background
   useEffect(() => {
@@ -231,7 +248,6 @@ export function DroneScrollShowcase({
     const prioritySet = new Set([0, 1, TOTAL_FRAMES - 1])
     const priorityIndices = Array.from(prioritySet)
     const backgroundIndices: number[] = []
-    // Queue every 4th keyframe first, then remaining in-between frames
     for (let i = 0; i < TOTAL_FRAMES; i++) {
       if (!prioritySet.has(i) && i % 4 === 0) backgroundIndices.push(i)
     }
@@ -257,6 +273,7 @@ export function DroneScrollShowcase({
           const ctx = ctxRef.current
           const { width, height } = viewportRef.current
           if (ctx && width > 0 && height > 0) {
+            currentFrameRef.current = 0
             drawCoverImage(ctx, img, width, height)
           }
         }
@@ -269,7 +286,6 @@ export function DroneScrollShowcase({
           }
           if (prioritySettled >= priorityIndices.length) {
             onLoadComplete?.()
-            // Stream remaining in-between frames in background
             backgroundIndices.forEach((bgIdx) => loadSingleFrame(bgIdx, false))
           }
         }
@@ -285,7 +301,7 @@ export function DroneScrollShowcase({
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [onLoadComplete, onLoadProgress])
 
   // Keep canvas crisp on resize without reading layout during scroll
   useEffect(() => {
@@ -309,7 +325,8 @@ export function DroneScrollShowcase({
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-      const img = imagesRef.current[currentFrameRef.current]
+      const frameIdx = Math.max(0, currentFrameRef.current)
+      const img = imagesRef.current[frameIdx]
       if (img) {
         drawCoverImage(ctx, img, width, height)
       }
@@ -320,7 +337,7 @@ export function DroneScrollShowcase({
     return () => window.removeEventListener('resize', syncCanvasSize)
   }, [])
 
-  // GSAP ScrollTrigger scrub (continuous)
+  // GSAP ScrollTrigger scrub synced 1:1 with Lenis (scrub: true avoids double-inertia lag)
   useGSAP(
     () => {
       const container = containerRef.current
@@ -332,7 +349,6 @@ export function DroneScrollShowcase({
         const imgs = imagesRef.current
         const direct = imgs[targetIndex]
         if (direct?.complete && direct.naturalWidth > 0) return direct
-        // Nearest loaded fallback while background frames stream in
         for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
           const prev = imgs[targetIndex - offset]
           if (prev?.complete && prev.naturalWidth > 0) return prev
@@ -363,9 +379,10 @@ export function DroneScrollShowcase({
           trigger: container,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: 0.5,
+          scrub: true,
           onUpdate: (self) => {
             renderFrame(playhead.frame)
+
             const atFinal = self.progress >= 0.96
             if (atFinal !== isFinalFrameRef.current) {
               isFinalFrameRef.current = atFinal
@@ -374,6 +391,7 @@ export function DroneScrollShowcase({
                 setHoveredFloorId(null)
               }
             }
+
             const shouldShowIntro = self.progress < 0.15
             if (shouldShowIntro !== showIntroRef.current) {
               showIntroRef.current = shouldShowIntro
@@ -395,7 +413,7 @@ export function DroneScrollShowcase({
       aria-label="Navam aerial drone scroll sequence"
       className="relative h-[400vh] bg-zinc-950"
     >
-      {/* Anchor markers for navigation & visual reference */}
+      {/* Anchor marker */}
       <div id="elevation" className="pointer-events-none absolute top-[100vh] h-px w-full" />
 
       {/* Sticky full-viewport canvas */}
@@ -405,12 +423,20 @@ export function DroneScrollShowcase({
           className="block h-full w-full object-cover"
         />
 
+        {!hasFirstFrame && (
+          <img
+            src="/frames/frame_000000.webp"
+            alt="Navam Building"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+
         {/* Subtle vignette for text legibility */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-zinc-950/20 to-zinc-950/55" />
 
         {/* Interactive floor selection overlay on the final frame */}
         <AnimatePresence>
-          {isFinalFrame && (
+          {isFinalFrame && !extractingFloor && (
             <motion.div
               key="final-frame-floors"
               initial={{ opacity: 0 }}
@@ -434,12 +460,22 @@ export function DroneScrollShowcase({
                   </filter>
                 </defs>
 
+                <image
+                  href="/frames/frame_000066.webp"
+                  x="0"
+                  y="0"
+                  width="1920"
+                  height="1080"
+                />
+
                 {FLOORS.map((floor) => {
                   const isHovered = hoveredFloorId === floor.id
+                  const isExtractable = EXTRACTABLE_FLOOR_IDS.has(floor.id)
 
                   return (
                     <polygon
                       key={floor.id}
+                      role={isExtractable ? 'button' : undefined}
                       tabIndex={0}
                       aria-label={`${floor.building} - ${floor.label}`}
                       points={floor.points}
@@ -448,6 +484,17 @@ export function DroneScrollShowcase({
                       strokeWidth={isHovered ? 3.5 : 2.5}
                       strokeLinejoin="round"
                       filter={isHovered ? 'url(#floor-glow)' : undefined}
+                      onClick={() => {
+                        if (isExtractable) {
+                          setExtractingFloor(floor)
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (isExtractable && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault()
+                          setExtractingFloor(floor)
+                        }
+                      }}
                       onMouseEnter={() => setHoveredFloorId(floor.id)}
                       onMouseLeave={() =>
                         setHoveredFloorId((prev) => (prev === floor.id ? null : prev))
@@ -456,7 +503,7 @@ export function DroneScrollShowcase({
                       onBlur={() =>
                         setHoveredFloorId((prev) => (prev === floor.id ? null : prev))
                       }
-                      className="focus:outline-none"
+                      className={`${isExtractable ? 'cursor-pointer' : 'cursor-default'} focus:outline-none`}
                       style={{ transition: 'stroke 180ms ease' }}
                     />
                   )
@@ -472,7 +519,7 @@ export function DroneScrollShowcase({
                   className="pointer-events-none absolute bottom-16 left-1/2 z-30 flex -translate-x-1/2 items-center justify-center gap-2 whitespace-nowrap text-xs tracking-[0.2em] text-zinc-300 uppercase sm:bottom-24"
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  <span>Hover any floor to explore</span>
+                  <span>Hover any floor to explore • Click Left Level 3–8 for plan</span>
                 </motion.div>
               )}
 
@@ -490,6 +537,9 @@ export function DroneScrollShowcase({
                     >
                       <p className="text-xs font-medium tracking-[0.28em] text-violet-300 uppercase">
                         {activeFloor.zone}
+                        {EXTRACTABLE_FLOOR_IDS.has(activeFloor.id)
+                          ? ' — Click to view floor plan'
+                          : ''}
                       </p>
                       <h2 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
                         {activeFloor.label}
@@ -505,14 +555,60 @@ export function DroneScrollShowcase({
           )}
         </AnimatePresence>
 
-        {/* Loading state before first frame */}
-        {!hasFirstFrame && (
-          <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
-            <p className="text-xs tracking-[0.25em] text-zinc-400 uppercase">
-              Loading aerial frames...
-            </p>
-          </div>
-        )}
+        {/* Extracted floor plan video overlay for Left Tower Levels 3-8 */}
+        <AnimatePresence>
+          {extractingFloor && (
+            <motion.div
+              key={`extract-${extractingFloor.id}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.35 }}
+              className="absolute inset-0 z-40 bg-zinc-950"
+            >
+              <video
+                src={EXTRACT_VIDEO_SRC}
+                autoPlay
+                muted
+                playsInline
+                preload="auto"
+                className="block h-full w-full object-cover"
+              />
+
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-zinc-950/75 via-transparent to-zinc-950/50" />
+
+              {/* Back to building button */}
+              <button
+                type="button"
+                onClick={() => setExtractingFloor(null)}
+                className="absolute top-22 left-6 z-50 flex items-center gap-2 rounded-full border border-white/20 bg-zinc-950/75 px-4 py-2 text-xs font-medium tracking-[0.18em] text-white uppercase backdrop-blur-md transition-colors hover:bg-white hover:text-zinc-950"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to building</span>
+              </button>
+
+              {/* Selected floor heading & sub-heading */}
+              <div className="pointer-events-none absolute inset-0 mx-auto flex max-w-7xl flex-col justify-end px-6 pb-16 sm:pb-24">
+                <motion.div
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.25, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                  className="max-w-xl"
+                >
+                  <p className="text-xs font-medium tracking-[0.28em] text-violet-300 uppercase">
+                    {extractingFloor.zone} • Floor Plan Extraction
+                  </p>
+                  <h2 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
+                    {extractingFloor.label}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-300 sm:text-base">
+                    {extractingFloor.description}
+                  </p>
+                </motion.div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Intro logo overlay */}
         <div className="pointer-events-none absolute inset-0 mx-auto flex max-w-7xl flex-col justify-end px-6 pb-16 sm:pb-24">

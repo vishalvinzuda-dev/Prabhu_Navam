@@ -14,6 +14,7 @@ export function App() {
   const [loadProgress, setLoadProgress] = useState(0)
   const [framesReady, setFramesReady] = useState(false)
   const [minDelayDone, setMinDelayDone] = useState(false)
+  const [isExtracting, setIsExtracting] = useState(false)
 
   const isLoading = !(framesReady && minDelayDone)
 
@@ -29,12 +30,12 @@ export function App() {
   useEffect(() => {
     const lenis = lenisRef.current
     if (!lenis) return
-    if (isLoading) {
+    if (isLoading || isExtracting) {
       lenis.stop()
     } else {
       lenis.start()
     }
-  }, [isLoading])
+  }, [isLoading, isExtracting])
 
   useEffect(() => {
     const lenis = new Lenis({
@@ -79,6 +80,7 @@ export function App() {
             isReady={!isLoading}
             onLoadProgress={setLoadProgress}
             onLoadComplete={() => setFramesReady(true)}
+            onExtractingChange={setIsExtracting}
           />
         </main>
       </div>

@@ -27,9 +27,14 @@ export function Header({ onNavigate }: HeaderProps) {
         <a
           href="#overview"
           onClick={(e) => handleClick(e, '#overview')}
-          className="text-sm font-semibold tracking-[0.28em] text-white uppercase"
+          aria-label="Prabhu Navam Home"
+          className="flex items-center"
         >
-          Navam
+          <img
+            src="/LOGO.svg"
+            alt="Prabhu Navam"
+            className="h-11 w-auto object-contain"
+          />
         </a>
 
         <nav aria-label="Primary" className="flex items-center gap-8">
